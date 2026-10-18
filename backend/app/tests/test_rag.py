@@ -5,7 +5,7 @@ import pytest
 
 from backend.app.services.generation_provider import GenerationProviderUnavailable
 from backend.app.services.rag_service import ABSTENTION_ANSWER, RagService
-from backend.app.services.semantic_search_service import SemanticSearchMatch
+from backend.app.services.semantic_search_service import HybridSearchMatch
 
 
 class FakeRetrievalService:
@@ -13,7 +13,7 @@ class FakeRetrievalService:
         self.matches = matches
         self.calls = []
 
-    async def search(self, **kwargs):
+    async def search_hybrid(self, **kwargs):
         self.calls.append(kwargs)
         return self.matches
 
@@ -32,12 +32,12 @@ class FakeGenerationProvider:
 
 
 def _match(text="grounded evidence"):
-    return SemanticSearchMatch(
+    return HybridSearchMatch(
         document_id=uuid4(),
         filename="operations.txt",
         chunk_id=uuid4(),
         chunk_text=text,
-        cosine_distance=0.1,
+        rrf_score=1 / 61,
     )
 
 

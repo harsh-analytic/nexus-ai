@@ -12,7 +12,7 @@ from backend.app.services.generation_provider import (
     get_generation_provider,
 )
 from backend.app.services.semantic_search_service import (
-    SemanticSearchMatch,
+    HybridSearchMatch,
     SemanticSearchService,
 )
 
@@ -54,7 +54,7 @@ class RagService:
         query: str,
         top_k: int,
     ) -> RagAnswer:
-        matches = await self.retrieval_service.search(
+        matches = await self.retrieval_service.search_hybrid(
             owner_id=owner_id,
             query=query,
             top_k=top_k,
@@ -77,11 +77,11 @@ class RagService:
 
     def _build_context(
         self,
-        matches: list[SemanticSearchMatch],
-    ) -> tuple[str, list[SemanticSearchMatch]]:
+        matches: list[HybridSearchMatch],
+    ) -> tuple[str, list[HybridSearchMatch]]:
         remaining = self.context_char_budget
         excerpts: list[str] = []
-        included: list[SemanticSearchMatch] = []
+        included: list[HybridSearchMatch] = []
         for match in matches:
             header = (
                 f"[document_id={match.document_id} filename={match.filename!r} "
@@ -103,7 +103,7 @@ class RagService:
     def _validated_answer(
         cls,
         generated: str,
-        matches: list[SemanticSearchMatch],
+        matches: list[HybridSearchMatch],
     ) -> RagAnswer:
         try:
             payload = json.loads(generated)

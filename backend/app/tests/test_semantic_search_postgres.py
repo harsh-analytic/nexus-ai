@@ -1,7 +1,7 @@
 """Real pgvector coverage; only runs against an explicitly supplied disposable database."""
 
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
@@ -126,6 +126,109 @@ async def test_pgvector_semantic_search_ranks_owner_chunks_and_excludes_other_us
         assert excluded.id not in {match.chunk_id for match in matches}
         assert matches[0].filename == "nearest.txt"
         assert matches[0].cosine_distance < matches[1].cosine_distance
+    finally:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.drop_all)
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_postgres_keyword_search_ranks_limits_and_isolates_owner_chunks():
+    engine = create_async_engine(POSTGRES_INTEGRATION_DATABASE_URL)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            await connection.run_sync(Base.metadata.drop_all)
+            await connection.run_sync(Base.metadata.create_all)
+            await connection.execute(
+                text(
+                    "ALTER TABLE document_chunks ADD COLUMN content_tsv tsvector "
+                    "GENERATED ALWAYS AS "
+                    "(to_tsvector('english'::regconfig, content)) STORED"
+                )
+            )
+            await connection.execute(
+                text(
+                    "CREATE INDEX ix_document_chunks_content_tsv "
+                    "ON document_chunks USING gin (content_tsv)"
+                )
+            )
+
+        async with session_factory() as session:
+            owner = User(
+                id=uuid4(),
+                email=f"keyword-owner-{uuid4()}@example.com",
+                password_hash="hash",
+            )
+            other_user = User(
+                id=uuid4(),
+                email=f"keyword-other-{uuid4()}@example.com",
+                password_hash="hash",
+            )
+            session.add_all([owner, other_user])
+            await session.flush()
+
+            owner_document = Document(
+                filename="owner-keywords.txt",
+                content_type="text/plain",
+                status="processed",
+                extracted_text="incident response",
+                owner_id=owner.id,
+            )
+            other_document = Document(
+                filename="private-keywords.txt",
+                content_type="text/plain",
+                status="processed",
+                extracted_text="incident response",
+                owner_id=other_user.id,
+            )
+            session.add_all([owner_document, other_document])
+            await session.flush()
+
+            exact_matches = [
+                DocumentChunk(
+                    id=UUID(int=index),
+                    document_id=owner_document.id,
+                    chunk_index=index,
+                    content="incident response procedure",
+                )
+                for index in range(2, 24)
+            ]
+            weaker_match = DocumentChunk(
+                id=UUID(int=1),
+                document_id=owner_document.id,
+                chunk_index=24,
+                content=(
+                    "incident " + "context " * 20 + "response procedure"
+                ),
+            )
+            other_user_match = DocumentChunk(
+                id=UUID(int=0),
+                document_id=other_document.id,
+                chunk_index=0,
+                content="incident response procedure",
+            )
+            session.add_all([*exact_matches, weaker_match, other_user_match])
+            await session.commit()
+
+            service = SemanticSearchService(session)
+            matches = await service.search_keyword(
+                owner_id=owner.id,
+                query="incident response",
+            )
+            empty_matches = await service.search_keyword(
+                owner_id=owner.id,
+                query="unmatchedterm",
+            )
+
+        assert [match.chunk_id for match in matches] == [
+            chunk.id for chunk in exact_matches[:20]
+        ]
+        assert all(match.rank == matches[0].rank for match in matches)
+        assert weaker_match.id not in {match.chunk_id for match in matches}
+        assert other_user_match.id not in {match.chunk_id for match in matches}
+        assert empty_matches == []
     finally:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.drop_all)

@@ -40,15 +40,33 @@ configured or required.
 
 ## Synthetic RAG evaluation
 
-The version-controlled `rag_eval_v1` dataset contains only synthetic passages;
-it does not access uploaded documents, PostgreSQL, or Ollama. It measures
-retrieval Recall@K: the number of answerable questions with at least one
-expected passage in the top K, divided by all answerable evaluated questions.
-It also runs deterministic citation-integrity and insufficient-evidence
-abstention checks. It does not measure answer quality or faithfulness.
+The version-controlled `rag_eval_v1` dataset contains only synthetic passages
+and fixed relevance labels. Recall@K is the number of answerable questions
+with at least one expected passage in the top K, divided by all answerable
+evaluated questions.
+
+The default command is an **in-memory approximation**: it uses in-memory
+cosine distance and token-overlap keyword ranking. It does not measure the
+production PostgreSQL full-text path. To measure production retrieval, use
+`--postgres` with `POSTGRES_INTEGRATION_DATABASE_URL` configured for the
+dedicated disposable `nexus_test` database at `127.0.0.1:5434`. This mode
+validates that exact target and the full-text migration, then compares the
+production `SemanticSearchService.search()` and `search_hybrid()` methods on
+the same synthetic passages, queries, and labels. It has no automatic fallback
+to the in-memory approximation. The temporary synthetic owner, documents, and
+chunks are explicitly deleted after evaluation; it does not drop tables or
+change Alembic state.
+
+Both modes report semantic-only and hybrid Recall@K side by side. The
+in-memory mode also runs deterministic citation-integrity and
+insufficient-evidence abstention checks. Evaluation does not measure answer
+quality or faithfulness.
 
 ```powershell
 uv run --no-sync python -m backend.app.scripts.evaluate_rag --top-k 3 --output rag-eval-report.json
 ```
 
-The command prints a concise summary and writes a machine-readable JSON report.
+The default command prints a concise summary and writes a machine-readable JSON
+report. For database-backed results, add `--postgres` and provide the
+integration URL only in the process environment; the command never falls back
+to the approximation when that URL is missing or invalid.
