@@ -1,0 +1,5 @@
+.env
+.venv/
+.nexus-model-cache/
+__pycache__/
+*.pyc

@@ -1,0 +1,50 @@
+{
+  "dataset_version": "rag_eval_v1",
+  "description": "Synthetic, non-sensitive operational passages for repeatable retrieval evaluation.",
+  "passages": [
+    {
+      "id": "access-approval",
+      "text": "The Orion access runbook requires manager approval before an elevated access reset is performed."
+    },
+    {
+      "id": "backup-verification",
+      "text": "The Nimbus backup procedure requires a checksum verification after every restore test."
+    },
+    {
+      "id": "sev1-escalation",
+      "text": "The Harbor incident guide requires paging the on-call lead immediately for a Sev1 incident."
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-access",
+      "query": "What approval is required before resetting elevated access?",
+      "expected_relevant_passage_ids": ["access-approval"],
+      "insufficient_evidence": false
+    },
+    {
+      "id": "q-backup",
+      "query": "What must be verified after a restore test?",
+      "expected_relevant_passage_ids": ["backup-verification"],
+      "insufficient_evidence": false
+    },
+    {
+      "id": "q-sev1",
+      "query": "Who should be paged for a Sev1 incident?",
+      "expected_relevant_passage_ids": ["sev1-escalation"],
+      "insufficient_evidence": false
+    },
+    {
+      "id": "q-procurement",
+      "query": "What is the hardware procurement approval limit?",
+      "expected_relevant_passage_ids": [],
+      "insufficient_evidence": true
+    },
+    {
+      "id": "q-legal",
+      "query": "How long must legal contracts be retained?",
+      "expected_relevant_passage_ids": [],
+      "insufficient_evidence": true
+    }
+  ]
+}
