@@ -205,7 +205,13 @@ class GroqGenerationProvider:
             parsed = json.loads(response_body)
             content = parsed["choices"][0]["message"]["content"]
         except HTTPError as exc:
-            logger.warning("groq_http_error status=%s model=%s", exc.code, self.model)
+            err_code = "unknown"
+            try:
+                err_body = json.loads(exc.read().decode("utf-8", errors="ignore"))
+                err_code = str((err_body.get("error") or {}).get("code") or "unknown")
+            except Exception:
+                pass
+            logger.warning("groq_http_error status=%s code=%s model=%s", exc.code, err_code, self.model)
             raise GenerationProviderUnavailable("Hosted generation service is unavailable") from exc
         except (
             URLError,

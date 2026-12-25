@@ -39,7 +39,7 @@ services:
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
-        value: llama-3.1-8b-instant
+        value: llama-3.3-70b-versatile
       - key: GENERATION_TIMEOUT_SECONDS
         value: "60"
       - key: GENERATION_MAX_TOKENS
