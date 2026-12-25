@@ -2,7 +2,7 @@
 
 NEXUS is a full-stack, owner-scoped document intelligence platform that answers questions strictly from uploaded PDFs, DOCX files, and operational runbooks using hybrid retrieval (pgvector + PostgreSQL full-text search fused with Reciprocal Rank Fusion). Every answer is verified against retrieved chunk IDs before display—rendering clickable inline `[S#]` citations and source previews when evidence is strong, or explicitly abstaining when it is not. It ships as an isolated, reproducible Docker Compose stack pairing a FastAPI + SQLAlchemy backend, local FastEmbed embeddings, a local Ollama LLM, and a React 19 + TypeScript workspace.
 
-## 60-Second Demo Script
+## Try It Yourself
 
 1. Start the stack (`docker compose up -d --build`) and open `http://localhost:3000`.
 2. **Create account** on the auth screen to provision an isolated, owner-scoped library.
