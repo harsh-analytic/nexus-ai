@@ -1,0 +1,16 @@
+NEXUS Operations Incident Response Runbook (Document ID: OPS-IR-2026)
+
+1. Severity Classification
+Severity 1 (Sev1) covers complete production outages, confirmed customer data exposure, or loss of primary authentication services. Severity 2 (Sev2) covers major feature degradation affecting more than 25 percent of active users with no straightforward workaround. Severity 3 (Sev3) covers isolated non-critical defects, minor latency regressions, or single-tenant configuration issues.
+
+2. Initial Escalation and Paging
+For any Sev1 incident, the responder must page the on-call lead immediately using the primary PagerDuty rotation and open a dedicated Slack war room channel named #inc-YYYYMMDD-slug. The Incident Commander must acknowledge the Sev1 page within 5 minutes. For Sev2 incidents, notify the owning engineering team channel within 15 minutes during business hours or page the secondary rotation if the degradation persists longer than 30 minutes.
+
+3. Communications Cadence
+During an active Sev1 outage, the Communications Lead publishes an internal and external status-page update every 15 minutes until mitigation is confirmed. For Sev2 incidents, status updates are posted every 60 minutes. Only the Communications Lead or Incident Commander may post statements to the public status page to prevent conflicting root-cause claims.
+
+4. Containment and Evidence Preservation
+Before restarting affected compute nodes or flushing caches, responders should capture a snapshot of application logs, thread dumps, and database lock tables into the read-only forensics bucket. Logs must never be edited or truncated during triage. If credential compromise is suspected, rotate the affected service API tokens immediately and revoke active session JWTs.
+
+5. Post-Incident Review
+Every Sev1 and Sev2 incident requires a blameless post-incident review (PIR) completed within 5 business days of resolution. The PIR must document the detection timestamp, mitigation timeline, contributing factors, and at least one preventive action item assigned to a named owner with a target due date. Unresolved Sev1 action items are reviewed weekly at the VP Engineering operations sync.

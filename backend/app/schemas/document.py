@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from uuid import UUID
 
@@ -11,5 +10,7 @@ class DocumentResponse(BaseModel):
     content_type: str
     status: str
     created_at: datetime
+    chunk_count: int = 0
+    embedded_chunk_count: int = 0
 
     model_config = ConfigDict(from_attributes=True)

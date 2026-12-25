@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv
+.nexus-model-cache
+frontend
+.git
+**/__pycache__
+**/*.pyc
+.pytest_cache
+nexus-demo.txt
+evaluation/results
+docs

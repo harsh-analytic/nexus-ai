@@ -1,0 +1,16 @@
+NEXUS Vendor Security Review Standard (Document ID: SEC-VND-2026)
+
+1. Risk Tiering Framework
+Third-party SaaS vendors and subprocessors are classified into three risk tiers prior to onboarding. Critical vendors process regulated customer data, hold production network access, or act as single-point-of-failure infrastructure. Moderate vendors process internal confidential data without direct customer PII. Low-risk vendors handle only public or non-sensitive marketing assets.
+
+2. Required Security Attestations
+All Critical vendors must provide a current SOC 2 Type II report or ISO/IEC 27001 certification before contract signature. In addition, Critical vendors must submit an annual third-party penetration test executive summary showing zero unresolved critical vulnerabilities older than 30 days. Moderate vendors may complete the lightweight NEXUS Security Questionnaire in lieu of an independent audit report.
+
+3. Data Processing and Breach Notification
+A signed Data Processing Addendum (DPA) is mandatory whenever a vendor accesses personal data. The DPA must stipulate that the vendor notifies NEXUS Security within 48 hours of confirming any security incident affecting NEXUS data. Subprocessor additions require 30 days advance written notice.
+
+4. Technical Controls Verification
+Vendors integrating with workforce identity must support SAML 2.0 or OIDC single sign-on at no punitive licensing surcharge. Customer data handled by vendors must be encrypted in transit using TLS 1.2 or higher and encrypted at rest using AES-256 or equivalent.
+
+5. Reassessment Cadence and Exit Handling
+Critical vendors undergo annual security reassessment 60 days before contract renewal. Upon termination of a vendor agreement, the business owner must obtain written confirmation within 30 days that all NEXUS data and backups have been permanently purged from the vendor's environments.

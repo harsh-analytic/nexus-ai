@@ -1,15 +1,84 @@
+name: nexus-app
+
 services:
-  postgres:
+  db:
     image: pgvector/pgvector:pg16
-    container_name: nexus-postgres
+    container_name: nexus-app-db
     environment:
-      POSTGRES_USER: nexus
-      POSTGRES_PASSWORD: nexus_dev_password
-      POSTGRES_DB: nexus
+      POSTGRES_USER: ${NEXUS_DB_USER:-nexus}
+      POSTGRES_PASSWORD: ${NEXUS_DB_PASSWORD:-nexus_dev_password}
+      POSTGRES_DB: ${NEXUS_DB_NAME:-nexus}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${NEXUS_DB_PORT:-5436}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - nexus_app_pgdata:/var/lib/postgresql/data
+    networks:
+      - nexus_app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nexus-app-api
+    container_name: nexus-app-api
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${NEXUS_DB_USER:-nexus}:${NEXUS_DB_PASSWORD:-nexus_dev_password}@db:5432/${NEXUS_DB_NAME:-nexus}
+      DATABASE_ECHO: ${DATABASE_ECHO:-false}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-BAAI/bge-small-en-v1.5}
+      GENERATION_PROVIDER: ${GENERATION_PROVIDER:-ollama}
+      GENERATION_MODEL: ${GENERATION_MODEL:-qwen3:4b-instruct}
+      GENERATION_BASE_URL: ${GENERATION_BASE_URL_DOCKER:-http://host.docker.internal:11434}
+      GENERATION_TIMEOUT_SECONDS: ${GENERATION_TIMEOUT_SECONDS:-180}
+      GENERATION_MAX_TOKENS: ${GENERATION_MAX_TOKENS:-512}
+      RAG_DEFAULT_TOP_K: ${RAG_DEFAULT_TOP_K:-5}
+      RAG_MAX_TOP_K: ${RAG_MAX_TOP_K:-10}
+      RAG_CONTEXT_CHAR_BUDGET: ${RAG_CONTEXT_CHAR_BUDGET:-12000}
+      RAG_MAX_SEMANTIC_DISTANCE: ${RAG_MAX_SEMANTIC_DISTANCE:-0.45}
+      NEXUS_EVAL_BASE_URL: http://localhost:8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${NEXUS_API_PORT:-8001}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - nexus_app_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: nexus-app-web
+    ports:
+      - "${NEXUS_WEB_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - nexus_app_net
 
 volumes:
-  postgres_data:
+  nexus_app_pgdata:
+    name: nexus_app_pgdata
+
+networks:
+  nexus_app_net:
+    name: nexus_app_net

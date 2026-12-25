@@ -1,3 +1,4 @@
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -6,7 +7,7 @@ from backend.app.core.config import settings
 
 engine = create_async_engine(
     settings.database_url,
-    echo=True,
+    echo=settings.database_echo,
 )
 
 async_session = async_sessionmaker(
@@ -23,9 +24,6 @@ class Base(DeclarativeBase):
 async def get_db():
     async with async_session() as session:
         yield session
-
-
-from sqlalchemy import text
 
 
 async def test_database_connection():

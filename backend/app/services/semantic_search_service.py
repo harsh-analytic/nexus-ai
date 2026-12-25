@@ -43,6 +43,8 @@ class HybridSearchMatch:
     chunk_id: UUID
     chunk_text: str
     rrf_score: float
+    semantic_distance: float | None = None
+    keyword_rank: float | None = None
 
 
 class SemanticSearchService:
@@ -168,14 +170,26 @@ class SemanticSearchService:
         )
 
         fused: dict[UUID, tuple[SemanticSearchMatch | KeywordSearchMatch, float]] = {}
-        for matches in (semantic_matches, keyword_matches):
-            for position, match in enumerate(matches, start=1):
-                previous = fused.get(match.chunk_id)
-                score = 1 / (60 + position)
-                fused[match.chunk_id] = (
-                    match,
-                    score + (previous[1] if previous is not None else 0.0),
-                )
+        semantic_distances: dict[UUID, float] = {}
+        keyword_ranks: dict[UUID, float] = {}
+
+        for position, match in enumerate(semantic_matches, start=1):
+            previous = fused.get(match.chunk_id)
+            score = 1 / (60 + position)
+            semantic_distances[match.chunk_id] = match.cosine_distance
+            fused[match.chunk_id] = (
+                match,
+                score + (previous[1] if previous is not None else 0.0),
+            )
+
+        for position, match in enumerate(keyword_matches, start=1):
+            previous = fused.get(match.chunk_id)
+            score = 1 / (60 + position)
+            keyword_ranks[match.chunk_id] = match.rank
+            fused[match.chunk_id] = (
+                match,
+                score + (previous[1] if previous is not None else 0.0),
+            )
 
         ranked = sorted(
             fused.values(),
@@ -188,6 +202,8 @@ class SemanticSearchService:
                 chunk_id=match.chunk_id,
                 chunk_text=match.chunk_text,
                 rrf_score=score,
+                semantic_distance=semantic_distances.get(match.chunk_id),
+                keyword_rank=keyword_ranks.get(match.chunk_id),
             )
             for match, score in ranked[:top_k]
         ]

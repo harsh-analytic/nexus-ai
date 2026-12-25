@@ -3,3 +3,6 @@
 .nexus-model-cache/
 __pycache__/
 *.pyc
+.pytest_cache/
+frontend/dist/
+nexus-demo.txt

@@ -28,3 +28,26 @@ class SemanticSearchResult(BaseModel):
 
 class SemanticSearchResponse(BaseModel):
     results: list[SemanticSearchResult]
+
+
+class HybridSearchResult(BaseModel):
+    document_id: UUID
+    filename: str
+    chunk_id: UUID
+    chunk_text: str
+    rrf_score: float = Field(
+        description="Reciprocal Rank Fusion score (k=60); higher values rank higher.",
+    )
+    semantic_distance: float | None = Field(
+        default=None,
+        description="Cosine distance from pgvector when matched semantically; lower is closer.",
+    )
+    keyword_rank: float | None = Field(
+        default=None,
+        description="PostgreSQL ts_rank_cd score when matched lexically; higher is stronger.",
+    )
+    matched_by: list[str] = Field(default_factory=list)
+
+
+class HybridSearchResponse(BaseModel):
+    results: list[HybridSearchResult]

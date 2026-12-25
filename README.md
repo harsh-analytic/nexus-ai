@@ -1,348 +1,250 @@
 # NEXUS
 
-**NEXUS** is a local-first document retrieval and grounded question-answering
-API. It addresses a common operations knowledge problem: finding relevant
-passages in private documents and answering questions with traceable citations
-instead of unsupported free-form responses.
+NEXUS is a full-stack, owner-scoped document intelligence platform that answers questions strictly from uploaded PDFs, DOCX files, and operational runbooks using hybrid retrieval (pgvector + PostgreSQL full-text search fused with Reciprocal Rank Fusion). Every answer is verified against retrieved chunk IDs before display—rendering clickable inline `[S#]` citations and source previews when evidence is strong, or explicitly abstaining when it is not. It ships as an isolated, reproducible Docker Compose stack pairing a FastAPI + SQLAlchemy backend, local FastEmbed embeddings, a local Ollama LLM, and a React 19 + TypeScript workspace.
 
-The repository contains a FastAPI backend. It does not currently include a
-frontend or a deployment platform.
+## 60-Second Demo Script
 
-## Key features
-
-- Authenticated user registration, login, and role checks using bearer tokens.
-- PDF, DOCX, and TXT ingestion with extracted text and overlapping chunks.
-- Local 384-dimensional embeddings with FastEmbed and PostgreSQL/pgvector
-  cosine search.
-- Internal hybrid retrieval combining vector and PostgreSQL full-text search
-  with reciprocal rank fusion.
-- Grounded answer generation through a local Ollama service, with citation
-  validation and explicit abstention.
-- Bounded embedding retry state and a command for backfilling eligible chunks.
-- A small version-controlled synthetic retrieval evaluation dataset.
-
-## Technology stack
-
-| Area | Implementation |
-|---|---|
-| Language/runtime | Python 3.14 or newer |
-| API | FastAPI |
-| Persistence | PostgreSQL, SQLAlchemy async, asyncpg |
-| Vector search | pgvector; 384-dimensional embeddings |
-| Full-text search | PostgreSQL English `tsvector`, `plainto_tsquery`, and GIN index |
-| Migrations | Alembic |
-| Embeddings | FastEmbed, `BAAI/bge-small-en-v1.5` |
-| Answer generation | Local Ollama; default model `qwen3:4b-instruct` |
-| Document parsing | pypdf and python-docx; UTF-8 text |
-| Configuration | Pydantic Settings |
-| Tests | pytest and pytest-asyncio |
+1. Start the stack (`docker compose up -d --build`) and open `http://localhost:3000`.
+2. **Create account** on the auth screen to provision an isolated, owner-scoped library.
+3. Open **Library** and drag-and-drop `evaluation/corpus/incident-response-runbook.txt` (watch status confirm `embedded 3/3`).
+4. Open **Search** → run a **Hybrid (RRF)** query for `restore checksum` or `Sev1 page`, inspect the `RRF`, cosine similarity, and `FTS` scores, and click a result card to open the full-chunk drawer.
+5. Open **Ask** → ask `"Who must be paged immediately for a Sev1 incident?"` → inspect the grounded answer badge, server timings, and click an inline `[S#]` chip to preview the exact supporting chunk.
+6. Ask `"Who won the 2018 FIFA World Cup?"` → watch the amber **Insufficient evidence** abstention card return in ~0.3–0.4 seconds via the pre-generation relevance gate (no LLM call made).
+7. Return to **Library** and click **Delete** → **Confirm delete** to verify owner-scoped cleanup.
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    Client[Client]
-    API[FastAPI]
-    Auth[Authentication and authorization for protected routes]
-    Ingest[Document ingestion]
-    Extract[PDF / DOCX / TXT text extraction]
-    Chunk[Text chunking]
-    Embed[FastEmbed embeddings]
-    Store[(PostgreSQL + pgvector)]
+flowchart LR
+    Browser["Browser (React 19 + TS + Tailwind v4)"]
+    Web["nginx (nexus-app-web :3000)"]
+    API["FastAPI (nexus-app-api :8001)\nAuth/JWT · Documents · Search · Answers"]
+    Embed["FastEmbed (in-process)\nBAAI/bge-small-en-v1.5 (384-d)"]
+    DB["PostgreSQL 16 (nexus-app-db :5436)\npgvector + tsvector/GIN"]
+    Ollama["Host Ollama (:11434)\nqwen3:4b-instruct"]
 
-    Client --> API
-    API -->|Protected routes only| Auth
-    Auth --> Ingest --> Extract --> Chunk --> Store
-    Store --> Embed --> Store
-
-    Auth --> Query[Question]
-    Query --> Semantic[Semantic vector search]
-    Query --> FullText[PostgreSQL full-text search<br/>internal service; no public keyword endpoint]
-    Store --> Semantic
-    Store --> FullText
-    Semantic --> RRF[Reciprocal Rank Fusion]
-    FullText --> RRF
-    RRF --> Ranked[Ranked chunks]
-    Ranked --> Ollama[Local Ollama]
-    Ollama --> Check[Citation validation / abstention]
-    Check --> Response[API response]
-    Response --> API --> Client
+    Browser -->|HTTP| Web
+    Web -->|/api proxy| API
+    API --> Embed
+    API --> DB
+    API -->|POST /api/chat| Ollama
 ```
 
-## Document ingestion and indexing
+### Grounded Answer & 3-Layer Abstention Pipeline
 
-1. An authenticated user uploads a PDF, DOCX, or TXT file (maximum 10 MiB).
-2. The API extracts text, rejects unsupported, encrypted, empty, or unreadable
-   documents, and splits text into 1,000-character chunks with 150-character
-   overlap.
-3. The document and chunks are committed to PostgreSQL.
-4. FastEmbed generates a 384-dimensional vector for each eligible chunk.
-   Vectors are stored with their model and revision metadata; a chunk is
-   eligible for semantic retrieval only when its embedding is completed for
-   the configured model and revision.
-5. The full-text migration adds a stored generated English `tsvector` column
-   and a GIN index. PostgreSQL maintains that vector from the chunk content.
+```mermaid
+sequenceDiagram
+    participant U as User / Browser
+    participant A as FastAPI /answers
+    participant R as SemanticSearchService
+    participant P as PostgreSQL (pgvector + FTS)
+    participant L as Ollama (qwen3:4b-instruct)
 
-Embedding generation happens after the document and chunks are committed. An
-embedding error does not remove the uploaded content; the chunk remains
-eligible for retry/backfill according to its state. Retry attempts are bounded.
-Once a chunk reaches `FAILED`, the normal backfill query excludes it, so it is
-not automatically retried by that command.
+    U->>A: POST /answers {query, top_k}
+    A->>R: search_hybrid(owner_id, query, top_k)
+    R->>P: dense cosine top-20 + plainto_tsquery top-20
+    P-->>R: ranked chunks fused via RRF (k=60)
+    R-->>A: labeled sources [S1..Sn] + distances/ranks
+    alt No matches OR (no lexical hit AND min distance > 0.45)
+        A-->>U: Abstain (no_evidence / low_relevance, skips LLM)
+    else Evidence passes gate
+        A->>L: Prompt with untrusted excerpts + strict JSON format (temp=0)
+        L-->>A: JSON {status, answer, citation_chunk_ids}
+        alt Invalid JSON or missing keys
+            A-->>U: Abstain (invalid_model_output)
+        else status != answered or empty
+            A-->>U: Abstain (model_insufficient)
+        else Unknown citation ID or no valid citations
+            A-->>U: Abstain (invalid_citation / no_citations)
+        else Verified
+            A-->>U: Grounded answer + [S#] citations + sources + timings
+        end
+    end
+```
 
-## Semantic and hybrid retrieval
+## Quickstart (One-Command Docker)
 
-The public `POST /search/semantic` endpoint uses owner-scoped pgvector cosine
-search. It filters to completed embeddings for the active model and revision.
+**Prerequisites:** Docker Desktop (or Engine with Compose v2) and [Ollama](https://ollama.com/) running locally on the host.
 
-Hybrid retrieval is an **internal service capability**, used by the grounded
-answer path; it is not a public keyword-search endpoint. It combines:
+1. Copy the environment template and set a real `JWT_SECRET_KEY`:
 
-- Up to 20 semantic candidates from pgvector.
-- Up to 20 keyword candidates from PostgreSQL full-text search using
-  `plainto_tsquery('english', query)` and `ts_rank_cd`.
-- Reciprocal Rank Fusion (RRF) with constant `k = 60`, deduplication by chunk
-  UUID, UUID-ascending tie-breaking, and a default final limit of 5.
-
-Both retrieval paths enforce document ownership. The public semantic API
-remains separate from internal hybrid retrieval.
-
-## Grounded answer generation
-
-`POST /answers` retrieves owner-scoped hybrid matches and sends only the
-selected excerpts to the configured local Ollama endpoint. The prompt asks the
-model to return structured JSON with source chunk IDs.
-
-NEXUS accepts citations only when they refer to chunks included in the
-retrieved context. Invalid output, unsupported status, missing citations, or
-fabricated citation IDs produce an explicit abstention rather than an
-uncited answer. If retrieval produces no context, NEXUS abstains without
-calling the generation provider. Provider unavailability is returned as a
-service-unavailable response.
-
-## API reference
-
-Protected routes require a bearer access token. Health checks, registration,
-and login are public.
-
-| Method | Path | Purpose | Authentication |
-|---|---|---|---|
-| `GET` | `/health` | API health and version | Public |
-| `GET` | `/health/database` | Check database connectivity | Public |
-| `POST` | `/auth/register` | Create an account | Public |
-| `POST` | `/auth/login` | Verify credentials and issue a bearer token | Public |
-| `GET` | `/auth/me` | Return the current user | Bearer token required |
-| `GET` | `/auth/admin-check` | Check administrator access | Bearer token required; admin role |
-| `POST` | `/documents/` | Upload and index a document | Bearer token required |
-| `GET` | `/documents/` | List the current user’s documents | Bearer token required |
-| `GET` | `/documents/{document_id}` | Get one owned document | Bearer token required |
-| `POST` | `/search/semantic` | Search owned chunks semantically | Bearer token required |
-| `POST` | `/answers` | Generate a grounded answer or abstention | Bearer token required |
-
-There is no public `/search/keyword` route.
-
-## Prerequisites and local setup
-
-- Python 3.14 or newer.
-- [`uv`](https://docs.astral.sh/uv/).
-- Docker Compose and a local PostgreSQL service using the repository’s
-  pgvector image configuration.
-- [Ollama](https://ollama.com/) for answer generation.
-
-From the repository root:
-
-1. Install the project and development dependencies:
-
+   **PowerShell:**
    ```powershell
-   uv sync
+   Copy-Item .env.example .env
+   uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
+   # Paste the output as JWT_SECRET_KEY in .env
    ```
 
-2. Configure the required environment variables described below in a local,
-   untracked `.env` file. Set `DATABASE_URL` to the local PostgreSQL service
-   and use a locally managed `JWT_SECRET_KEY`; do not commit secrets.
-
-3. Start the Compose PostgreSQL service:
-
-   ```powershell
-   docker compose up -d postgres
+   **Bash:**
+   ```bash
+   cp .env.example .env
+   python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+   # Paste the output as JWT_SECRET_KEY in .env
    ```
 
-4. Before applying migrations, verify locally that the resolved
-   `DATABASE_URL` targets the intended database. Do not print or share
-   passwords or other secrets. Then run:
-
-   ```powershell
-   uv run alembic -c alembic.ini upgrade head
-   ```
-
-5. In a separate terminal, pull the configured Ollama model:
-
-   ```powershell
+2. Pull the local generation model:
+   ```bash
    ollama pull qwen3:4b-instruct
    ```
 
-   If Ollama is not already running as a local service, start it with:
-
-   ```powershell
-   ollama serve
+3. Build and start the isolated stack:
+   ```bash
+   docker compose up -d --build
    ```
 
-6. Start the API:
+- **Web UI:** http://localhost:3000
+- **API Docs (Swagger):** http://localhost:8001/docs
+- **Health Check:** http://localhost:8001/health
 
-   ```powershell
-   uv run fastapi dev backend/app/main.py
-   ```
+> **Isolation note:** Compose uses project name `nexus-app`, containers `nexus-app-db` / `nexus-app-api` / `nexus-app-web`, volume `nexus_app_pgdata`, network `nexus_app_net`, and host ports `3000` (web), `8001` (API), and `127.0.0.1:5436` (DB). Database credentials are prefixed with `NEXUS_DB_*` (`NEXUS_DB_USER`, `NEXUS_DB_PASSWORD`, `NEXUS_DB_NAME`) so ambient `POSTGRES_*` environment variables on a developer's host cannot collide or break `DATABASE_URL` parsing.
 
-The development Compose service publishes PostgreSQL on host port `5433`.
-The application reads configuration from the environment and `.env`; Alembic
-uses the configured `DATABASE_URL`. The embedding model is downloaded lazily
-on first use into the configured cache directory unless it is already present.
+### Smoke Test & Evaluation
 
-## Environment configuration
+```bash
+# End-to-end API smoke test (register -> upload -> hybrid search -> cited answer -> abstention -> cross-user 404 -> delete)
+docker compose exec api python scripts/smoke_test.py
 
-Configure the applicable variables through the process environment or a local
-`.env` file. Values are intentionally omitted. The application settings are
-loaded by Pydantic Settings; `HF_HUB_OFFLINE` is read by the Hugging Face
-libraries, and `POSTGRES_INTEGRATION_DATABASE_URL` is read directly by the
-evaluation and PostgreSQL test tooling.
+# Full RAG evaluation against the live API (from host, writes evaluation/results/latest.json)
+uv run python scripts/eval_rag.py --base-url http://localhost:8001
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | Async SQLAlchemy PostgreSQL connection |
-| `JWT_SECRET_KEY` | Signing key for access tokens; required |
-| `JWT_ALGORITHM` | JWT signing algorithm |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Token lifetime |
-| `EMBEDDING_MODEL` | FastEmbed model identifier |
-| `EMBEDDING_MODEL_REVISION` | Stored embedding revision |
-| `EMBEDDING_DIMENSIONS` | Embedding vector dimension |
-| `EMBEDDING_MODEL_CACHE_DIR` | Local model cache directory |
-| `EMBEDDING_BATCH_SIZE` | Embedding batch size |
-| `EMBEDDING_RETRY_DELAY_SECONDS` | Base delay for retry scheduling |
-| `EMBEDDING_MAX_ATTEMPTS` | Maximum embedding attempts before `FAILED` |
-| `GENERATION_PROVIDER` | Generation provider selector; Ollama is implemented |
-| `GENERATION_MODEL` | Ollama model name |
-| `GENERATION_BASE_URL` | Ollama service base URL |
-| `GENERATION_TIMEOUT_SECONDS` | Generation request timeout |
-| `RAG_DEFAULT_TOP_K` | Default answer retrieval count |
-| `RAG_MAX_TOP_K` | Maximum answer retrieval count |
-| `RAG_CONTEXT_CHAR_BUDGET` | Maximum characters assembled for model context |
-| `HF_HUB_OFFLINE` | Request offline model loading |
-| `POSTGRES_INTEGRATION_DATABASE_URL` | Optional URL for isolated PostgreSQL integration/evaluation commands only |
-
-Keep `.env` out of version control. The database-backed evaluation validates
-that its integration URL targets exactly `127.0.0.1:5434/nexus_test`; it does
-not use `DATABASE_URL` as a fallback.
-
-## Database migrations and startup
-
-Alembic migrations create the application tables, enable pgvector, add
-embedding metadata, then add the generated full-text column and GIN index.
-Alembic reads `DATABASE_URL` through the application settings. **Before
-running a migration, verify locally that the resolved `DATABASE_URL` targets
-the intended database. Do not print or share its password or other secrets.**
-No target-validation command is provided by this repository.
-
-Run migrations from the repository root:
-
-```powershell
-uv run alembic -c alembic.ini upgrade head
+# Or inside the API container (writes evaluation/results/latest.json inside the container)
+docker compose exec api python scripts/eval_rag.py
 ```
 
-`alembic upgrade head` changes the target database schema. Start PostgreSQL
-with Compose, start Ollama if using `/answers`, then start FastAPI as shown in
-local setup.
+## Evaluation Results
 
-## Tests and evaluation
+All numbers below were measured directly by running `uv run --offline python scripts/eval_rag.py --base-url http://localhost:8001` against the live Docker stack and recorded in [`evaluation/results/latest.json`](evaluation/results/latest.json).
 
-Run the test suite with the PostgreSQL integration URL unset:
+- **Dataset:** `nexus_e2e_v1` — 5 synthetic operational docs (15 chunks total), 20 answerable questions, 8 unanswerable questions (5 near-domain distractors + 3 off-domain)
+- **Models:** embedding=`BAAI/bge-small-en-v1.5`, generation=`qwen3:4b-instruct`
+- **Config:** `top_k=5`, `RAG_MAX_SEMANTIC_DISTANCE=0.45` (server default, not tuned to the dataset)
+- **Timestamp:** `2026-12-23T18:35:47Z`
 
-```powershell
-uv run --no-sync python -m pytest -p no:cacheprovider
+| Retrieval Metric | Hybrid (RRF) | Semantic Only |
+| --- | ---: | ---: |
+| Hit@1 | 90.0% | 90.0% |
+| Hit@3 | 100.0% | 100.0% |
+| Hit@5 | 100.0% | 100.0% |
+| MRR@5 | 0.950 | 0.942 |
+
+| Generation & Safety Metric | Measured Result |
+| --- | ---: |
+| Answered rate (answerable) | 18/20 (90.0%) |
+| False abstentions | 2 (`invalid_citation`: 2) |
+| Citation presence (among answered) | 100.0% |
+| Evidence chunk cited | 90.0% |
+| Keyword accuracy | 90.0% |
+| Abstention accuracy (unanswerable) | 8/8 (100.0%) |
+| Abstention reasons (unanswerable) | `model_insufficient`: 5, `low_relevance`: 3 |
+| Client `/answers` latency (p50 / p95 / max) | 42,272.6 / 54,913.0 / 66,690.0 ms |
+| Mean server retrieval / generation | 380.8 / 36,925.1 ms |
+
+### Honest Caveats
+
+- **Small synthetic corpus:** 5 documents (15 chunks) and 28 questions are enough for transparent regression checks and portfolio verification, not statistically definitive production benchmarking.
+- **Hybrid ≈ semantic here:** Most questions are clean natural-language paraphrases, so dense retrieval already hit 100% by rank 3. Hybrid RRF still nudged MRR@5 from `0.942` to `0.950` (`ir-01` moved rank 3 → rank 2); RRF's larger real-world advantage appears on exact IDs, acronyms, and rare terms.
+- **Pre-generation distance gate (`0.45`):** Set a priori without tuning. The 3 off-domain unanswerable queries had closest cosine distances of `0.5025–0.5841` and were rejected by the `low_relevance` gate in `336–433 ms` without calling Ollama. The 5 near-domain unanswerable distractors (`0.3275–0.4108`) fell below the gate and were correctly abstained by the LLM (`model_insufficient`).
+- **2 false abstentions (`invalid_citation`):** On `iam-03` and `iam-04`, retrieval found the exact evidence chunk at rank 2 and rank 1, but `qwen3:4b-instruct` emitted an unverified citation string. Rather than silently showing an unverified citation, Layer 3 abstained—demonstrating the intentional precision-over-recall safety tradeoff.
+- **Single local latency run:** Latency figures reflect one run against a local 4B Ollama model on this machine; hosted API models or faster inference hardware would materially reduce generation latency.
+- **Keyword accuracy is a coarse proxy:** Substring keyword matching confirms key facts appear alongside the cited chunk, but does not replace human entailment grading.
+- **Separate synthetic retrieval benchmark:** The repo also retains [`backend/app/scripts/evaluate_rag.py`](backend/app/scripts/evaluate_rag.py) for quick offline in-memory or isolated-PostgreSQL `Recall@K` checks against `backend/app/evaluation/data/rag_eval_v1.json`.
+
+## API Reference
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/health` | No | Checks API + PostgreSQL connectivity (`200` / `503`), reports active model names |
+| `GET` | `/health/database` | No | Minimal database readiness probe |
+| `POST` | `/auth/register` | No | Create a user account (Argon2 password hash) |
+| `POST` | `/auth/login` | No | OAuth2 password flow returning a Bearer JWT |
+| `GET` | `/auth/me` | Bearer | Current authenticated user profile |
+| `POST` | `/documents/` | Bearer | Upload `.pdf`, `.docx`, or `.txt` (≤10 MB), chunk, persist, embed synchronously |
+| `GET` | `/documents/` | Bearer | List caller-owned documents with `chunk_count` and `embedded_chunk_count` |
+| `GET` | `/documents/{document_id}` | Bearer | Get single owner-scoped document (`404` for non-owners) |
+| `DELETE` | `/documents/{document_id}` | Bearer | Delete owner-scoped document and its chunks (`204`, `404` for non-owners) |
+| `POST` | `/search/semantic` | Bearer | Dense pgvector cosine distance search (owner-scoped) |
+| `POST` | `/search/hybrid` | Bearer | RRF-fused pgvector + PostgreSQL FTS search with `rrf_score`, `semantic_distance`, `keyword_rank`, and `matched_by` |
+| `POST` | `/answers` | Bearer | Grounded RAG Q&A with `[S#]` citations, full retrieved `sources`, `abstention_reason`, and `timings` |
+
+## Engineering & Security Decisions
+
+- **Authentication & Data Isolation:** Stateless HS256 JWTs signed with `JWT_SECRET_KEY`, Argon2 password hashing via `pwdlib`, and explicit `owner_id` filtering on every document read, delete, semantic query, keyword query, and RAG call (returning `404` instead of `403` to avoid ID enumeration).
+- **Configurable CORS & Security Headers:** Allowed origins come from `CORS_ORIGINS`. FastAPI and nginx attach `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` (on API responses).
+- **Request Tracing & Sanitized Errors:** Middleware validates incoming `X-Request-ID` headers (`^[A-Za-z0-9-]{1,64}$`) or mints a UUID, logs method/path/status/duration without logging bodies or secrets, and catches unhandled exceptions with a generic `500` JSON payload containing only `detail` and `request_id`. SQL query echo defaults to `false`.
+- **Bounded LLM Output & Prompt Safety:** Ollama calls use `temperature: 0`, `format: json`, and `num_predict` (`GENERATION_MAX_TOKENS=512`). Retrieved context is capped by `RAG_CONTEXT_CHAR_BUDGET` (`12000`), answers are capped at `4000` chars, and excerpts are explicitly framed as untrusted reference text.
+- **Container Hardening:** The API image pre-downloads the FastEmbed model at build time and runs as non-root user `nexus`. Nginx caps uploads at `12m` and runs a 300s proxy read timeout for local LLM calls.
+
+## Engineering Tradeoffs & Interview Talking Points
+
+- **Reciprocal Rank Fusion (RRF) vs score normalization:** Cosine distance (`[0, 2]`) and PostgreSQL `ts_rank_cd` (unbounded) live on incompatible scales. RRF (`1 / (60 + rank)`) fuses ranks cleanly without brittle min-max calibration per query.
+- **Validate-before-display vs token streaming:** Streaming raw JSON tokens from a 4B model would leak unvalidated text or fabricated citations to the user before integrity checks run. NEXUS intentionally buffers, validates JSON, verifies every citation against retrieved chunk IDs, strips unknown `[S#]` markers, and only then renders the response (showing a live elapsed timer while waiting).
+- **Synchronous embedding at upload vs background queue:** Embedding runs inline after committing chunks so uploaded documents are immediately searchable in the single-container demo. The schema already includes durable retry columns (`embedding_status`, `embedding_attempts`, `embedding_next_retry_at`, `embedding_last_error`) and `backend/app/scripts/backfill_embeddings.py` so a worker queue can be attached without migrating tables.
+- **`localStorage` JWT vs `httpOnly` cookies:** `localStorage` keeps cross-origin local dev (`:5173` → `:8001`) simple and matches the OAuth2 Bearer API contract; in a hardened multi-tenant production deployment, migrating to `SameSite=Lax`/`Strict` `httpOnly` cookies with CSRF protection would reduce XSS token exposure.
+- **Local Ollama vs hosted LLMs:** Local `qwen3:4b-instruct` keeps document data private and eliminates API costs, at the tradeoff of ~37s mean generation latency and occasional JSON/citation slips (which Layer 2–3 catch). The `GenerationProvider` protocol lets you swap in a hosted provider cleanly.
+- **Fixed-size character chunking (`1000` chars, `150` overlap):** Simple, deterministic, and dependency-free. A natural next improvement would be Markdown/heading-aware or sentence-boundary splitting.
+- **Rate limiting:** Login/registration and `/answers` endpoints do not yet enforce per-IP/per-user rate limiting; placing a Redis-backed limiter or reverse-proxy limit in front is a clear production hardening item.
+
+## Tests & Local Development
+
+### Automated Tests
+```bash
+# Backend unit & API tests (pytest configured in pyproject.toml)
+uv run --offline pytest -q
+# Latest run: 61 passed, 3 skipped (3 Postgres-integration tests gated on POSTGRES_INTEGRATION_DATABASE_URL)
+
+# Frontend type-check, build, and lint
+cd frontend
+npm run build
+npm run lint
 ```
 
-The PostgreSQL tests in `test_semantic_search_postgres.py` use
-`drop_all()`/`create_all()` and drop their test tables during cleanup. Only run
-them with a disposable PostgreSQL database. The database-backed evaluation
-test in `test_rag_evaluation_postgres.py` instead uses a uniquely owned
-synthetic corpus and explicit row cleanup; it does not drop tables or change
-Alembic state.
+### Running Without Docker (API + Frontend)
+```bash
+# Start only PostgreSQL from Compose
+docker compose up -d db
 
-Run the default, database-free evaluation approximation:
+# Copy .env.example -> .env and set JWT_SECRET_KEY (DATABASE_URL points to 127.0.0.1:5436)
+uv run alembic upgrade head
+uv run uvicorn backend.app.main:app --reload --port 8001
 
-```powershell
-uv run --no-sync python -m backend.app.scripts.evaluate_rag --top-k 3
+# In a second terminal
+cd frontend
+npm run dev
+# Opens http://localhost:5173 (proxies /api -> http://127.0.0.1:8001)
 ```
 
-Run the production PostgreSQL retrieval comparison only after configuring
-`POSTGRES_INTEGRATION_DATABASE_URL` for the dedicated disposable test database:
+## Project Structure
 
-```powershell
-uv run --no-sync python -m backend.app.scripts.evaluate_rag --postgres --top-k 3
+```text
+nexus-ai/
+├── backend/app/
+│   ├── api/            # FastAPI routers (auth, documents, search, answers)
+│   ├── core/           # pydantic-settings config, JWT/Argon2 security
+│   ├── db/             # Async SQLAlchemy engine & session factory
+│   ├── models/         # User, Document, DocumentChunk (pgvector + FTS)
+│   ├── schemas/        # Pydantic request/response contracts
+│   ├── services/       # Chunking, extraction, FastEmbed, hybrid search, RAG, Ollama
+│   ├── scripts/        # backfill_embeddings.py, legacy evaluate_rag.py
+│   └── tests/          # Unit, API, RAG, and gated PostgreSQL integration tests
+├── frontend/src/
+│   ├── components/     # AuthScreen, AppShell, LibraryView, SearchView, AskView, SourceDrawer
+│   ├── context/        # AuthContext (token persistence, /auth/me check, 401 handling)
+│   └── lib/            # Typed API client, query-term highlighter
+├── evaluation/
+│   ├── corpus/         # 5 synthetic operational .txt documents
+│   ├── questions.json  # nexus_e2e_v1 (20 answerable, 8 unanswerable)
+│   └── results/        # latest.json measured evaluation output
+├── scripts/
+│   ├── eval_rag.py     # Live end-to-end RAG evaluation script
+│   └── smoke_test.py   # 11-step live API verification script
+├── Dockerfile          # Non-root Python 3.14 + uv API image with pre-cached FastEmbed model
+└── docker-compose.yml  # Isolated nexus-app stack (db, api, web)
 ```
 
-The PostgreSQL mode validates its exact host, port, database, and full-text
-migration, then compares production `search()` and `search_hybrid()` against
-the same synthetic corpus and queries. It commits a uniquely owned synthetic
-user, documents, and chunks for the run and removes only those rows afterward.
-It does not run migrations, drop tables, or fall back to in-memory retrieval.
+## Known Limitations
 
-To backfill eligible embeddings:
-
-```powershell
-uv run --no-sync python -m backend.app.scripts.backfill_embeddings --batch-size 32 --max-batches 10
-```
-
-The batch size and batch count must be positive. The backfill stops on an empty
-batch or a failed batch; chunks already marked `FAILED` are not candidates for
-normal backfill.
-
-## Evaluation results and limitations
-
-The version-controlled `rag_eval_v1` dataset has **3 synthetic passages**,
-**3 answerable queries**, and **2 insufficient-evidence queries**. Recall@K is
-the number of answerable queries with at least one expected relevant passage
-in the top K, divided by the number of answerable queries.
-
-The observed PostgreSQL-backed `rag_eval_v1` result at `K = 3` was:
-
-| Retrieval path | Hits | Recall@3 |
-|---|---:|---:|
-| Semantic-only | 3/3 | 1.0 |
-| Hybrid (PostgreSQL full-text + vector search + RRF) | 3/3 | 1.0 |
-
-This small result does **not** show that hybrid retrieval is superior. At
-`K = 3`, the limit equals the entire three-passage corpus, so this dataset is
-too small and the cutoff too broad to establish comparative retrieval
-quality. The in-memory evaluator is separately labeled an approximation: its
-cosine ranking is calculated in memory, and its keyword ranker uses token
-overlap rather than PostgreSQL full-text ranking. Neither evaluation measures
-answer quality, faithfulness, latency, or production-scale behavior.
-
-## Security considerations and current limitations
-
-- Protected document, semantic-search, and answer endpoints use bearer-token
-  authentication and apply owner scoping in their data access paths.
-- Passwords are hashed with `pwdlib`; the JWT signing key must be configured
-  locally and kept out of source control.
-- Retrieved excerpts are treated as untrusted reference text in the
-  generation prompt, and citations are checked against retrieved chunk IDs.
-- The generation implementation currently supports local Ollama only; the
-  provider protocol is not evidence that additional providers are available.
-- Embedding retries are bounded. Exhausted `FAILED` chunks need an explicit
-  recovery mechanism; the normal backfill command does not retry them.
-- The evaluation set is synthetic and very small. Broader, independently
-  labeled relevance data and more informative cutoffs are needed to assess
-  retrieval quality.
-- The repository does not currently provide a frontend, streaming answers,
-  deployment configuration, rate limiting, or a workflow for administratively
-  retrying failed embeddings.
-
-## Roadmap
-
-- Expand the synthetic benchmark and add a larger, carefully labeled
-  evaluation corpus with meaningful Recall@K cutoffs.
-- Add an explicit and auditable recovery path for chunks in terminal
-  `FAILED` embedding state.
-- Improve observability for ingestion, embedding retries, retrieval quality,
-  and provider errors.
-- Evaluate hybrid ranking changes against fixed relevance judgments before
-  changing the production retrieval behavior.
+- Local 4B Ollama generation averages ~37s per answer on this machine (pre-generation gated abstentions return in ~0.3–0.4s).
+- Strict citation validation caused 2/20 false abstentions on answerable questions with `qwen3:4b-instruct`.
+- No streaming tokens (intentional tradeoff for pre-display citation integrity).
+- No login or generation rate limiting, password reset, or background embedding worker daemon yet.
+- Evaluation corpus is small and synthetic (5 docs, 28 questions).

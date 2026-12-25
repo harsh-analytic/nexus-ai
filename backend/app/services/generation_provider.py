@@ -41,7 +41,10 @@ class OllamaGenerationProvider:
                 "model": self.model,
                 "stream": False,
                 "format": "json",
-                "options": {"temperature": 0},
+                "options": {
+                    "temperature": 0,
+                    "num_predict": settings.generation_max_tokens,
+                },
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},

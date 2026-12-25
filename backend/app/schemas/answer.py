@@ -22,9 +22,26 @@ class AnswerCitation(BaseModel):
     document_id: UUID
     filename: str
     chunk_id: UUID
+    label: str = ""
+    excerpt: str = ""
+    rrf_score: float = 0.0
+
+
+class RetrievedSource(BaseModel):
+    label: str
+    document_id: UUID
+    filename: str
+    chunk_id: UUID
+    chunk_text: str
+    rrf_score: float
+    semantic_distance: float | None = None
+    keyword_rank: float | None = None
 
 
 class AnswerResponse(BaseModel):
     answer: str
     abstained: bool
+    abstention_reason: str | None = None
     citations: list[AnswerCitation]
+    sources: list[RetrievedSource] = Field(default_factory=list)
+    timings: dict[str, float | None] = Field(default_factory=dict)

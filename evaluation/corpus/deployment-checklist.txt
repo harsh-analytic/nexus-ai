@@ -1,0 +1,16 @@
+NEXUS Production Deployment Checklist (Document ID: ENG-REL-2026)
+
+1. Pre-Merge Quality Gates
+Every production pull request must pass automated unit tests, static linting, dependency vulnerability scanning, and receive at least one approving code review from a CODEOWNER outside the author's sub-team. Direct pushes to the main branch are blocked by repository branch protection.
+
+2. Schema Migration Safety
+Database migrations must follow the expand-and-contract pattern to remain backward compatible with the currently running application version. Destructive operations such as dropping columns or tables are prohibited in the same release that removes application references. Long-running index builds on tables exceeding 1 million rows must use CREATE INDEX CONCURRENTLY outside of explicit transaction blocks.
+
+3. Release Windows and Change Freezes
+Standard production deployments occur Tuesday through Thursday between 09:00 and 16:00 UTC. Friday afternoon and weekend deployments are restricted to urgent Sev1 hotfixes approved by the Engineering Director on duty. A planned annual change freeze takes effect from December 20 through January 2.
+
+4. Progressive Rollout and Canary Checks
+New releases roll out first to a 10 percent canary cohort and soak for a minimum of 15 minutes before progressing to 50 percent and then 100 percent of traffic. The release engineer monitors HTTP 5xx error rate, p95 request latency, and database connection saturation throughout the soak window.
+
+5. Automated Rollback Criteria
+Rollback must be initiated immediately if the canary HTTP 5xx error rate exceeds 1 percent over a 5-minute rolling window, or if p95 latency rises more than 50 percent above the 7-day baseline. Rollback commands revert container image tags without executing destructive down-migrations unless explicitly cleared by the database lead.

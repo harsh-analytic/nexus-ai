@@ -1,0 +1,16 @@
+NEXUS Backup and Disaster Recovery Policy (Document ID: OPS-DR-2026)
+
+1. Backup Schedule and Storage
+Primary PostgreSQL production clusters execute automated WAL archiving continuously and full base backups every 6 hours to an encrypted object storage bucket in a secondary cloud region. Object encryption uses AES-256 with customer-managed KMS keys rotated annually. Backups are written with object-lock immutability enabled so neither application roles nor compromised admin credentials can delete recent recovery points.
+
+2. Retention Tiers
+Hourly incremental snapshots are retained for 7 days. Daily base backups are retained for 30 days. Monthly compliance archives are retained for 365 days in cold archive storage and require dual-custody approval from the Infrastructure Lead and Security Lead before early deletion.
+
+3. Recovery Objectives
+Tier-1 production databases must meet a Recovery Point Objective (RPO) of 5 minutes and a Recovery Time Objective (RTO) of 30 minutes. Tier-2 internal analytics databases carry an RPO of 60 minutes and an RTO of 4 hours.
+
+4. Restore Verification Drills
+Automated sandbox restore tests run every Tuesday at 03:00 UTC. After each restore test completes, the operator must verify the SHA-256 checksum of the restored manifest and execute a row-count consistency query against the baseline snapshot. The checksum verification result and elapsed restore duration must be recorded in the maintenance log within 24 hours.
+
+5. Quarterly Disaster Recovery Exercises
+Once per quarter, Platform Engineering executes a live regional failover tabletop and controlled game-day drill simulating loss of the primary availability zone. Any drill where RTO exceeds 30 minutes triggers a mandatory remediation ticket tracked at P1 priority. Failed restore alerts route directly to the platform-oncall alias and block scheduled schema migrations until cleared.

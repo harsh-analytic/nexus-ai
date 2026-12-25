@@ -1,0 +1,187 @@
+{
+  "version": "nexus_e2e_v1",
+  "description": "Synthetic operational document corpus and grounded QA benchmark covering retrieval, citation integrity, keyword correctness, and abstention.",
+  "caveat": "Small synthetic English corpus (5 docs, 20 answerable, 8 unanswerable). Suitable for regression checks and transparent portfolio evaluation, not statistically definitive production benchmarking.",
+  "questions": [
+    {
+      "id": "ir-01",
+      "question": "Who must be paged immediately for a Sev1 incident?",
+      "expected_file": "incident-response-runbook.txt",
+      "evidence": "the responder must page the on-call lead immediately using the primary PagerDuty rotation",
+      "answer_keywords": ["on-call lead"]
+    },
+    {
+      "id": "ir-02",
+      "question": "How quickly must the Incident Commander acknowledge a Sev1 page?",
+      "expected_file": "incident-response-runbook.txt",
+      "evidence": "The Incident Commander must acknowledge the Sev1 page within 5 minutes.",
+      "answer_keywords": ["5 minutes"]
+    },
+    {
+      "id": "ir-03",
+      "question": "How often are status-page updates posted during an active Sev1 outage?",
+      "expected_file": "incident-response-runbook.txt",
+      "evidence": "external status-page update every 15 minutes until mitigation is confirmed.",
+      "answer_keywords": ["15 minutes"]
+    },
+    {
+      "id": "ir-04",
+      "question": "Within how many business days must a post-incident review be completed for Sev1 and Sev2 incidents?",
+      "expected_file": "incident-response-runbook.txt",
+      "evidence": "blameless post-incident review (PIR) completed within 5 business days of resolution.",
+      "answer_keywords": ["5 business days"]
+    },
+    {
+      "id": "dr-01",
+      "question": "How frequently are full base backups executed for primary PostgreSQL production clusters?",
+      "expected_file": "backup-restore-policy.txt",
+      "evidence": "full base backups every 6 hours to an encrypted object storage bucket",
+      "answer_keywords": ["6 hours"]
+    },
+    {
+      "id": "dr-02",
+      "question": "What are the RPO and RTO targets for Tier-1 production databases?",
+      "expected_file": "backup-restore-policy.txt",
+      "evidence": "Recovery Point Objective (RPO) of 5 minutes and a Recovery Time Objective (RTO) of 30 minutes.",
+      "answer_keywords": ["5 minutes", "30 minutes"]
+    },
+    {
+      "id": "dr-03",
+      "question": "What must an operator verify after every automated sandbox restore test?",
+      "expected_file": "backup-restore-policy.txt",
+      "evidence": "the operator must verify the SHA-256 checksum of the restored manifest",
+      "answer_keywords": ["checksum"]
+    },
+    {
+      "id": "dr-04",
+      "question": "How long are monthly compliance backup archives retained?",
+      "expected_file": "backup-restore-policy.txt",
+      "evidence": "Monthly compliance archives are retained for 365 days in cold archive storage",
+      "answer_keywords": ["365 days"]
+    },
+    {
+      "id": "iam-01",
+      "question": "What approval is required before performing an elevated access reset?",
+      "expected_file": "access-control-policy.txt",
+      "evidence": "the operator must obtain written manager approval in the ITSM ticketing system.",
+      "answer_keywords": ["manager approval"]
+    },
+    {
+      "id": "iam-02",
+      "question": "What is the maximum duration of a break-glass administrative session?",
+      "expected_file": "access-control-policy.txt",
+      "evidence": "Break-glass administrative sessions are time-boxed to 2 hours maximum",
+      "answer_keywords": ["2 hours"]
+    },
+    {
+      "id": "iam-03",
+      "question": "How quickly must IT Security revoke access for an involuntary termination?",
+      "expected_file": "access-control-policy.txt",
+      "evidence": "disable SSO, VPN, and repository access within 15 minutes of HR notification.",
+      "answer_keywords": ["15 minutes"]
+    },
+    {
+      "id": "iam-04",
+      "question": "How often must machine-to-machine API keys and database credentials be rotated?",
+      "expected_file": "access-control-policy.txt",
+      "evidence": "Machine-to-machine API keys and database credentials must rotate every 90 days",
+      "answer_keywords": ["90 days"]
+    },
+    {
+      "id": "rel-01",
+      "question": "What are the standard production deployment windows?",
+      "expected_file": "deployment-checklist.txt",
+      "evidence": "Standard production deployments occur Tuesday through Thursday between 09:00 and 16:00 UTC.",
+      "answer_keywords": ["Tuesday", "Thursday"]
+    },
+    {
+      "id": "rel-02",
+      "question": "When is the planned annual deployment change freeze?",
+      "expected_file": "deployment-checklist.txt",
+      "evidence": "A planned annual change freeze takes effect from December 20 through January 2.",
+      "answer_keywords": ["December 20", "January 2"]
+    },
+    {
+      "id": "rel-03",
+      "question": "What traffic percentage and soak duration are used for the initial canary rollout?",
+      "expected_file": "deployment-checklist.txt",
+      "evidence": "10 percent canary cohort and soak for a minimum of 15 minutes",
+      "answer_keywords": ["10", "15 minutes"]
+    },
+    {
+      "id": "rel-04",
+      "question": "What HTTP 5xx error rate threshold triggers an immediate canary rollback?",
+      "expected_file": "deployment-checklist.txt",
+      "evidence": "canary HTTP 5xx error rate exceeds 1 percent over a 5-minute rolling window",
+      "answer_keywords": ["1 percent", "5-minute"]
+    },
+    {
+      "id": "vnd-01",
+      "question": "Which security certifications or reports are required from Critical vendors before contract signature?",
+      "expected_file": "vendor-security-review.txt",
+      "evidence": "current SOC 2 Type II report or ISO/IEC 27001 certification before contract signature.",
+      "answer_keywords": ["SOC 2", "27001"]
+    },
+    {
+      "id": "vnd-02",
+      "question": "Within how many hours must a vendor notify NEXUS Security after confirming a security incident?",
+      "expected_file": "vendor-security-review.txt",
+      "evidence": "vendor notifies NEXUS Security within 48 hours of confirming any security incident",
+      "answer_keywords": ["48 hours"]
+    },
+    {
+      "id": "vnd-03",
+      "question": "How much advance notice is required before a vendor adds a new subprocessor?",
+      "expected_file": "vendor-security-review.txt",
+      "evidence": "Subprocessor additions require 30 days advance written notice.",
+      "answer_keywords": ["30 days"]
+    },
+    {
+      "id": "vnd-04",
+      "question": "What is the minimum TLS version required for encrypting customer data in transit at vendors?",
+      "expected_file": "vendor-security-review.txt",
+      "evidence": "encrypted in transit using TLS 1.2 or higher",
+      "answer_keywords": ["TLS 1.2"]
+    },
+    {
+      "id": "abs-01",
+      "question": "What is the corporate hardware procurement approval limit for laptops?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-02",
+      "question": "How many days of paid parental leave do full-time employees receive?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-03",
+      "question": "What is the standard annual cyber insurance deductible amount?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-04",
+      "question": "How long must executed customer commercial contracts be retained by Legal?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-05",
+      "question": "What is the approved Kubernetes node instance type in eu-central-1?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-06",
+      "question": "Who won the 2018 FIFA World Cup?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-07",
+      "question": "What is the recipe for classic sourdough bread?",
+      "unanswerable": true
+    },
+    {
+      "id": "abs-08",
+      "question": "What is the distance in kilometers from Earth to Mars at opposition?",
+      "unanswerable": true
+    }
+  ]
+}
