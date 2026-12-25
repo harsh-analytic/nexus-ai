@@ -13,9 +13,9 @@ services:
     name: nexus-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    # FastEmbed ONNX (BAAI/bge-small-en-v1.5) needs ~1 GB RAM at inference time;
-    # Starter (2 GB) is recommended over Free (512 MB) for reliable embeddings.
-    plan: starter
+    # Uses Render Free tier (512 MB RAM, sleeps on inactivity); upgrade to Starter
+    # (2 GB RAM) for always-on hosting and extra headroom under concurrent uploads.
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
@@ -34,17 +34,13 @@ services:
       # (e.g. https://nexus-ai.vercel.app)
       - key: CORS_ORIGINS
         sync: false
-      # Hosted LLM provider for public deployment: "gemini" or "groq"
+      # Hosted LLM provider for public deployment: "groq" (default here) or "gemini"
       - key: LLM_PROVIDER
         value: groq
       - key: GROQ_API_KEY
         sync: false
       - key: GROQ_MODEL
         value: llama-3.1-8b-instant
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
       - key: GENERATION_TIMEOUT_SECONDS
         value: "60"
       - key: GENERATION_MAX_TOKENS
