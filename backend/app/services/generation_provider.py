@@ -2,12 +2,15 @@
 
 import asyncio
 import json
+import logging
 import socket
 from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from backend.app.core.config import settings
+
+logger = logging.getLogger("nexus.generation")
 
 
 class GenerationProviderUnavailable(RuntimeError):
@@ -118,6 +121,8 @@ class GeminiGenerationProvider:
             data=payload,
             headers={
                 "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "nexus-api/1.0",
                 "x-goog-api-key": self.api_key,
             },
             method="POST",
@@ -127,8 +132,10 @@ class GeminiGenerationProvider:
                 response_body = response.read()
             parsed = json.loads(response_body)
             content = parsed["candidates"][0]["content"]["parts"][0]["text"]
+        except HTTPError as exc:
+            logger.warning("gemini_http_error status=%s model=%s", exc.code, self.model)
+            raise GenerationProviderUnavailable("Hosted generation service is unavailable") from exc
         except (
-            HTTPError,
             URLError,
             TimeoutError,
             socket.timeout,
@@ -138,6 +145,7 @@ class GeminiGenerationProvider:
             IndexError,
             TypeError,
         ) as exc:
+            logger.warning("gemini_error type=%s model=%s", type(exc).__name__, self.model)
             raise GenerationProviderUnavailable("Hosted generation service is unavailable") from exc
 
         if not isinstance(content, str) or not content.strip():
@@ -185,6 +193,8 @@ class GroqGenerationProvider:
             data=payload,
             headers={
                 "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "nexus-api/1.0",
                 "Authorization": f"Bearer {self.api_key}",
             },
             method="POST",
@@ -194,8 +204,10 @@ class GroqGenerationProvider:
                 response_body = response.read()
             parsed = json.loads(response_body)
             content = parsed["choices"][0]["message"]["content"]
+        except HTTPError as exc:
+            logger.warning("groq_http_error status=%s model=%s", exc.code, self.model)
+            raise GenerationProviderUnavailable("Hosted generation service is unavailable") from exc
         except (
-            HTTPError,
             URLError,
             TimeoutError,
             socket.timeout,
@@ -205,6 +217,7 @@ class GroqGenerationProvider:
             IndexError,
             TypeError,
         ) as exc:
+            logger.warning("groq_error type=%s model=%s", type(exc).__name__, self.model)
             raise GenerationProviderUnavailable("Hosted generation service is unavailable") from exc
 
         if not isinstance(content, str) or not content.strip():
