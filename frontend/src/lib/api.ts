@@ -1,4 +1,5 @@
-const RAW_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
+const RAW_BASE =
+  import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '/api'
 const API_BASE = RAW_BASE.replace(/\/+$/, '')
 
 export const TOKEN_STORAGE_KEY = 'nexus.token'

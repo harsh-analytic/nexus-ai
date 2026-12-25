@@ -129,7 +129,8 @@ async def health_check():
         "database": "ok" if db_ok else "unavailable",
         "models": {
             "embedding": settings.embedding_model,
-            "generation": settings.generation_model,
+            "generation": settings.active_generation_model,
+            "provider": settings.active_llm_provider,
         },
     }
     return JSONResponse(status_code=200 if db_ok else 503, content=payload)

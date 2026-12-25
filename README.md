@@ -1,6 +1,19 @@
 # NEXUS
 
-NEXUS is a full-stack, owner-scoped document intelligence platform that answers questions strictly from uploaded PDFs, DOCX files, and operational runbooks using hybrid retrieval (pgvector + PostgreSQL full-text search fused with Reciprocal Rank Fusion). Every answer is verified against retrieved chunk IDs before display—rendering clickable inline `[S#]` citations and source previews when evidence is strong, or explicitly abstaining when it is not. It ships as an isolated, reproducible Docker Compose stack pairing a FastAPI + SQLAlchemy backend, local FastEmbed embeddings, a local Ollama LLM, and a React 19 + TypeScript workspace.
+NEXUS is a full-stack, owner-scoped document intelligence platform that answers questions strictly from uploaded PDFs, DOCX files, and operational runbooks using hybrid retrieval (pgvector + PostgreSQL full-text search fused with Reciprocal Rank Fusion). Every answer is verified against retrieved chunk IDs before display—rendering clickable inline `[S#]` citations and source previews when evidence is strong, or explicitly abstaining when it is not. It ships as an isolated, reproducible Docker Compose stack pairing a FastAPI + SQLAlchemy backend, local FastEmbed embeddings, a pluggable local/hosted LLM (`ollama` default, or `gemini` / `groq`), and a React 19 + TypeScript workspace.
+
+## Live Walkthrough & Screenshots
+
+> **Full end-to-end demo recording:** [`docs/demo/nexus-demo.webm`](docs/demo/nexus-demo.webm) (recorded automatically via [`scripts/record_demo.py`](scripts/record_demo.py): Register → Upload `embedded 3/3` → Hybrid RRF Search → Cited Answer + Source Drawer → Fast Abstention → Delete).
+
+### Hybrid RRF Search (pgvector + PostgreSQL FTS)
+![Hybrid RRF search showing RRF, cosine similarity, FTS scores, and query-term highlights](docs/demo/search-hybrid.png)
+
+### Grounded Q&A with Clickable Inline Citation & Source Drawer
+![Grounded answer with clickable inline citation chip opening the SourceDrawer](docs/demo/ask-citation.png)
+
+### Fast Pre-Generation Abstention on Out-of-Scope Queries
+![Amber abstention card triggered by pre-generation relevance gate with 0 ms generation](docs/demo/ask-abstention.png)
 
 ## Try It Yourself
 
@@ -111,6 +124,23 @@ uv run python scripts/eval_rag.py --base-url http://localhost:8001
 docker compose exec api python scripts/eval_rag.py
 ```
 
+## Live Public Deployment (Render + Vercel)
+
+NEXUS runs locally with Ollama by default (`LLM_PROVIDER=ollama`), and supports hosted `groq` or `gemini` generation for zero-GPU public hosting with no code changes:
+
+1. **Deploy the Backend + PostgreSQL (`pgvector`) on Render:**
+   - Open [Render Dashboard](https://dashboard.render.com/) → **New → Blueprint** → connect `harsh-analytic/nexus-ai` (uses [`render.yaml`](render.yaml)).
+   - Set `LLM_PROVIDER` to `groq` (default in Blueprint) or `gemini`, and add `GROQ_API_KEY` or `GEMINI_API_KEY` as a secret environment variable.
+   - Render provisions PostgreSQL 16 + `nexus-api` (Dockerfile auto-runs `alembic upgrade head`, which installs `CREATE EXTENSION IF NOT EXISTS vector`, and normalizes Render's `postgres://`/`postgresql://` URL to `postgresql+asyncpg://`). Verify `https://<your-render-service>.onrender.com/health` returns `200`.
+
+2. **Deploy the Frontend on Vercel:**
+   - Open [Vercel Dashboard](https://vercel.com/new) → import `harsh-analytic/nexus-ai` and set **Root Directory** to `frontend` (uses [`frontend/vercel.json`](frontend/vercel.json) for SPA rewrites and security headers).
+   - Add environment variable `VITE_API_URL=https://<your-render-service>.onrender.com` and click **Deploy**.
+
+3. **Connect CORS & Verify:**
+   - Copy your deployed Vercel URL (e.g. `https://nexus-ai.vercel.app`) into `CORS_ORIGINS` on the Render `nexus-api` service and redeploy.
+   - Open your Vercel URL, create an account, upload a `.txt`/`.pdf`, and verify hybrid search, cited answers, and abstention end-to-end.
+
 ## Evaluation Results
 
 All numbers below were measured directly by running `uv run --offline python scripts/eval_rag.py --base-url http://localhost:8001` against the live Docker stack and recorded in [`evaluation/results/latest.json`](evaluation/results/latest.json).
@@ -190,7 +220,7 @@ All numbers below were measured directly by running `uv run --offline python scr
 ```bash
 # Backend unit & API tests (pytest configured in pyproject.toml)
 uv run --offline pytest -q
-# Latest run: 61 passed, 3 skipped (3 Postgres-integration tests gated on POSTGRES_INTEGRATION_DATABASE_URL)
+# Latest run: 66 passed, 3 skipped (3 Postgres-integration tests gated on POSTGRES_INTEGRATION_DATABASE_URL)
 
 # Frontend type-check, build, and lint
 cd frontend
@@ -234,11 +264,16 @@ nexus-ai/
 │   ├── corpus/         # 5 synthetic operational .txt documents
 │   ├── questions.json  # nexus_e2e_v1 (20 answerable, 8 unanswerable)
 │   └── results/        # latest.json measured evaluation output
+├── docs/demo/          # Recorded Playwright demo video + high-res UI screenshots
 ├── scripts/
 │   ├── eval_rag.py     # Live end-to-end RAG evaluation script
-│   └── smoke_test.py   # 11-step live API verification script
+│   ├── smoke_test.py   # 11-step live API verification script
+│   └── record_demo.py  # Automated Playwright demo & screenshot generator
+├── CAREER_ASSETS.md    # GitHub metadata, tailored resume bullets, LinkedIn post, demo script
 ├── Dockerfile          # Non-root Python 3.14 + uv API image with pre-cached FastEmbed model
-└── docker-compose.yml  # Isolated nexus-app stack (db, api, web)
+├── docker-compose.yml  # Isolated nexus-app stack (db, api, web)
+├── render.yaml         # Render Blueprint (FastAPI Docker service + PostgreSQL 16)
+└── frontend/vercel.json # Vercel SPA rewrite & security headers config
 ```
 
 ## Known Limitations
