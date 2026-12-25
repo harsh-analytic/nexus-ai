@@ -1,5 +1,10 @@
 # NEXUS
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://nexus-ai-sage-nu.vercel.app)
+[![API Docs](https://img.shields.io/badge/API_Docs-Render_FastAPI-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://nexus-api-1f8v.onrender.com/docs)
+
+> **Live App:** https://nexus-ai-sage-nu.vercel.app · **API Health:** https://nexus-api-1f8v.onrender.com/health *(hosted on Render Free tier — first request after inactivity may take ~30–50 s to cold-start)*
+
 NEXUS is a full-stack, owner-scoped document intelligence platform that answers questions strictly from uploaded PDFs, DOCX files, and operational runbooks using hybrid retrieval (pgvector + PostgreSQL full-text search fused with Reciprocal Rank Fusion). Every answer is verified against retrieved chunk IDs before display—rendering clickable inline `[S#]` citations and source previews when evidence is strong, or explicitly abstaining when it is not. It ships as an isolated, reproducible Docker Compose stack pairing a FastAPI + SQLAlchemy backend, local FastEmbed embeddings, a pluggable local/hosted LLM (`ollama` default, or `gemini` / `groq`), and a React 19 + TypeScript workspace.
 
 ## Live Walkthrough & Screenshots

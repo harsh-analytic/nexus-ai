@@ -6,6 +6,8 @@ All metrics below are taken directly from [`evaluation/results/latest.json`](eva
 
 ## 1. GitHub Repository Metadata
 
+**Live Demo URL:** https://nexus-ai-sage-nu.vercel.app (API: https://nexus-api-1f8v.onrender.com/docs)
+
 **1-Line Description:**
 > Full-stack, owner-scoped RAG platform with pgvector + PostgreSQL FTS hybrid retrieval (RRF), verified inline citations, 3-layer abstention, reproducible evals, and isolated Docker Compose.
 
@@ -57,6 +59,7 @@ What makes NEXUS different under the hood:
   - Transparent tradeoff: strict citation validation caused **2/20** false abstentions when the 4B model emitted an unverified citation ID—and I kept that guardrail on purpose.
 - **Production Hygiene:** FastAPI + Async SQLAlchemy + Alembic, React 19 + TypeScript + Tailwind v4 + nginx `/api` proxy, `61` passing backend tests, `11/11` live smoke checks, non-root containers, and zero hardcoded secrets.
 
+Try the live app: https://nexus-ai-sage-nu.vercel.app
 Check out the code, architecture diagrams, and evaluation report on GitHub: https://github.com/harsh-analytic/nexus-ai
 
 #AppliedAI #RAG #FastAPI #PostgreSQL #pgvector #React #TypeScript #SoftwareEngineering

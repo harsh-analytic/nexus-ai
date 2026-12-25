@@ -30,10 +30,9 @@ services:
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "60"
-      # Set this in Render Dashboard to your deployed Vercel frontend URL
-      # (e.g. https://nexus-ai.vercel.app)
+      # Deployed Vercel frontend origin + local dev origins
       - key: CORS_ORIGINS
-        sync: false
+        value: https://nexus-ai-sage-nu.vercel.app,http://localhost:3000,http://localhost:5173
       # Hosted LLM provider for public deployment: "groq" (default here) or "gemini"
       - key: LLM_PROVIDER
         value: groq
