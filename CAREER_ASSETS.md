@@ -1,6 +1,6 @@
 # NEXUS — Career & Portfolio Assets
 
-All metrics below are taken directly from [`evaluation/results/latest.json`](evaluation/results/latest.json) (`nexus_e2e_v1`: 5 synthetic operational documents, 15 chunks, 20 answerable + 8 unanswerable questions, `top_k=5`, `BAAI/bge-small-en-v1.5` + local Ollama `qwen3:4b-instruct`), `uv run pytest` (`61 passed, 3 skipped`), and `scripts/smoke_test.py` (`11/11` passed).
+All metrics below are taken directly from [`evaluation/results/latest.json`](evaluation/results/latest.json) (`nexus_e2e_v1`: 5 synthetic operational documents, 15 chunks, 20 answerable + 8 unanswerable questions, `top_k=5`, `BAAI/bge-small-en-v1.5` + local Ollama `qwen3:4b-instruct`), live production Playwright verification against Render + Vercel (`GROQ_MODEL=openai/gpt-oss-120b`, `2026-12-26`), `uv run pytest` (`66 passed, 3 skipped`), and `scripts/smoke_test.py` (`11/11` passed).
 
 ---
 
@@ -28,7 +28,7 @@ All metrics below are taken directly from [`evaluation/results/latest.json`](eva
 ### Backend Engineer
 - Architected an async FastAPI + SQLAlchemy + PostgreSQL 16 (`pgvector` + `tsvector`/GIN) document intelligence backend with owner-scoped RBAC/JWT (`HS256` + Argon2) data isolation, configurable CORS, `X-Request-ID` tracing, security headers, and sanitized `200`/`503` health checks.
 - Implemented Reciprocal Rank Fusion (`k=60`) hybrid search (`POST /search/hybrid`) combining 384-d `BAAI/bge-small-en-v1.5` cosine distance and PostgreSQL `plainto_tsquery`/`ts_rank_cd` full-text ranking, achieving `100%` Hit@3 and `0.950` MRR@5 (vs `0.942` semantic-only) at `380.8 ms` mean server retrieval latency.
-- Containerized the 3-service stack (`db`, non-root `python:3.14-slim` + `uv` `api` with pre-cached embeddings, `nginx` `web`) with isolated Compose project/network/volume/env naming, automated Alembic migrations, `61` passing unit/API tests, and an 11-step live smoke test suite.
+- Containerized the 3-service stack (`db`, non-root `python:3.14-slim` + `uv` `api` with pre-cached embeddings, `nginx` `web`) with isolated Compose project/network/volume/env naming, automated Alembic migrations, `66` passing unit/API tests, an 11-step live smoke test suite, and live deployment on Render + Vercel.
 
 ### Full-Stack Engineer
 - Built NEXUS end-to-end—a dark, responsive React 19 + TypeScript + Tailwind v4 workspace backed by FastAPI and PostgreSQL—supporting JWT auth with 401 session recovery, drag-and-drop `.pdf`/`.docx`/`.txt` ingestion with live chunk-embedding status, owner-scoped deletion, and an nginx `/api` reverse proxy.
@@ -36,7 +36,7 @@ All metrics below are taken directly from [`evaluation/results/latest.json`](eva
 - Delivered zero-error TypeScript/Vite production builds (`tsc -b && vite build`, `0` oxlint errors) and verified the complete browser workflow (signup → upload `embedded 3/3` → hybrid search → cited answer → out-of-scope abstention → inline delete) with `0` console errors.
 
 ### Applied AI Engineer
-- Designed a grounded RAG pipeline with a 3-layer abstention architecture—(1) pre-generation cosine-distance/lexical relevance gate (`0.45` threshold), (2) strict JSON schema enforcement at `temperature=0` with bounded `num_predict` and context character budgets, and (3) chunk-ID/label citation integrity verification that rejects unverified citations before display.
+- Designed a grounded RAG pipeline with a 3-layer abstention architecture—(1) pre-generation cosine-distance/lexical relevance gate (`0.45` threshold), (2) strict JSON schema enforcement at `temperature=0` with bounded `num_predict` and context character budgets, and (3) chunk-ID/label citation integrity verification that rejects unverified citations before display—serving live production answers in `687.14 ms` generation latency via Groq (`openai/gpt-oss-120b`) and `0.0 ms` generation on out-of-scope queries.
 - Built a reproducible live evaluation harness (`scripts/eval_rag.py`) across a 5-document, 28-question operational benchmark (`20` answerable, `8` unanswerable), measuring `100%` Hit@3/`Hit@5` (`0.950` MRR@5), `100%` citation presence among answered queries (`18/18`), `90%` keyword accuracy, and `100%` abstention accuracy (`8/8`: `5` `model_insufficient`, `3` `low_relevance` gated in `336–433 ms` without invoking the LLM).
 - Prioritized precision over recall on a local 4B model (`qwen3:4b-instruct` via Ollama): surfaced and documented `2/20` false abstentions caused by strict citation validation rejecting malformed model citations rather than displaying unverified claims, and intentionally traded token streaming for pre-display citation verification.
 
@@ -44,20 +44,18 @@ All metrics below are taken directly from [`evaluation/results/latest.json`](eva
 
 ## 3. LinkedIn Launch Post
 
-Most RAG demos stop at "stuff top-k chunks into a prompt and pray." I wanted to build something I'd actually defend in a senior engineering review—so I shipped **NEXUS v1**, a full-stack, owner-scoped document intelligence platform running locally in one `docker compose up -d --build` command.
+Most RAG demos stop at "stuff top-k chunks into a prompt and pray." I wanted to build something I'd actually defend in a senior engineering review—so I built and deployed **NEXUS**, a full-stack, owner-scoped document intelligence platform live on Vercel + Render (and reproducible locally in one `docker compose up -d --build` command).
 
 What makes NEXUS different under the hood:
 - **Hybrid Retrieval (RRF, k=60):** Fuses 384-d `pgvector` cosine distance (`BAAI/bge-small-en-v1.5` via FastEmbed) with PostgreSQL `tsvector`/GIN full-text search—all strictly scoped by `owner_id`.
 - **3-Layer Abstention (instead of hallucinating):**
-  1. Pre-generation relevance gate skips the LLM entirely when there are no lexical hits and semantic distance exceeds `0.45` (returning in `336–433 ms` vs `~37 s` for local generation).
+  1. Pre-generation relevance gate skips the LLM entirely when there are no lexical hits and semantic distance exceeds `0.45` (`0.0 ms` generation in production; `336–433 ms` total local latency vs `~37 s` for local generation).
   2. Strict JSON output + `temperature=0` + bounded context/token budgets.
   3. Post-generation citation verification checks every inline `[S#]` citation against retrieved chunk IDs before anything reaches the UI.
-- **Honest, Reproducible Evals (`scripts/eval_rag.py`):** Measured on a small 5-doc, 28-question synthetic ops benchmark (`20` answerable, `8` unanswerable) using local Ollama (`qwen3:4b-instruct`):
-  - Hybrid Hit@3 / Hit@5: **100%** · MRR@5: **0.950** (vs `0.942` semantic-only)
-  - Citation presence (among answered): **100%** (`18/18`) · Keyword accuracy: **90%** (`18/20`)
-  - Unanswerable abstention accuracy: **100%** (`8/8`)
-  - Transparent tradeoff: strict citation validation caused **2/20** false abstentions when the 4B model emitted an unverified citation ID—and I kept that guardrail on purpose.
-- **Production Hygiene:** FastAPI + Async SQLAlchemy + Alembic, React 19 + TypeScript + Tailwind v4 + nginx `/api` proxy, `61` passing backend tests, `11/11` live smoke checks, non-root containers, and zero hardcoded secrets.
+- **Honest, Reproducible Evals & Live Production Check:**
+  - Offline benchmark (`scripts/eval_rag.py`, 5 docs / 28 questions, local `qwen3:4b-instruct`): Hybrid Hit@3 / Hit@5 **100%** · MRR@5 **0.950** (vs `0.942` semantic-only) · Citation presence **100%** (`18/18` answered) · Unanswerable abstention **100%** (`8/8`) · **2/20** false abstentions from strict citation validation rejecting malformed 4B model citations (kept intentionally for precision over recall).
+  - Live production Playwright check (`https://nexus-ai-sage-nu.vercel.app`, Groq `openai/gpt-oss-120b`): **6/6 pass**, **0 console errors**, **`687.14 ms`** generation latency on grounded answers, **`0.0 ms`** generation on out-of-scope abstention.
+- **Production Hygiene:** FastAPI + Async SQLAlchemy + Alembic, React 19 + TypeScript + Tailwind v4, pluggable `ollama` / `groq` / `gemini` providers, `66` passing backend tests, `11/11` live smoke checks, non-root containers, and zero hardcoded secrets.
 
 Try the live app: https://nexus-ai-sage-nu.vercel.app
 Check out the code, architecture diagrams, and evaluation report on GitHub: https://github.com/harsh-analytic/nexus-ai

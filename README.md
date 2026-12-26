@@ -20,6 +20,22 @@ NEXUS is a full-stack, owner-scoped document intelligence platform that answers 
 ### Fast Pre-Generation Abstention on Out-of-Scope Queries
 ![Amber abstention card triggered by pre-generation relevance gate with 0 ms generation](docs/demo/ask-abstention.png)
 
+## Production Verification (Live, 2026-12-26)
+
+End-to-end headless Playwright verification run against [`https://nexus-ai-sage-nu.vercel.app`](https://nexus-ai-sage-nu.vercel.app) → [`https://nexus-api-1f8v.onrender.com`](https://nexus-api-1f8v.onrender.com) (`LLM_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-120b`):
+
+| Step | Result | Measured Output |
+| --- | --- | --- |
+| `GET /health` | PASS | `200 OK` in `504.5 ms` (`database: "ok"`, `BAAI/bge-small-en-v1.5`, `openai/gpt-oss-120b`) |
+| Create account & workspace load | PASS | `6,692.9 ms` (CORS verified) |
+| Upload `incident-response-runbook.txt` | PASS | `embedded 3/3` in `18,943.1 ms` |
+| Grounded Ask (`Sev1 incident`) | PASS | `abstained=False`, `citations=1`, total UI `6,049.6 ms` (server `retrieval_ms=3,661.96`, **Groq `generation_ms=687.14`**), clickable `S2` → `SourceDrawer` |
+| Out-of-scope Abstention (`2018 FIFA World Cup`) | PASS | `abstained=True`, `reason=low_relevance`, total UI `5,168.9 ms` (server `retrieval_ms=4,097.77`, **`generation_ms=0.0`** — skipped Groq) |
+| Delete document cleanup | PASS | `1,482.7 ms`, library empty |
+| Browser console / page errors | PASS | `0` console errors, `0` page errors |
+
+*Caveat: Single run on Render Free tier, where `retrieval_ms` includes CPU-based FastEmbed inference on the free instance; `generation_ms` reflects Groq API latency for `openai/gpt-oss-120b`.*
+
 ## Try It Yourself
 
 1. Start the stack (`docker compose up -d --build`) and open `http://localhost:3000`.
