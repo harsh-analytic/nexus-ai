@@ -3,7 +3,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://nexus-ai-sage-nu.vercel.app)
 [![API Docs](https://img.shields.io/badge/API_Docs-Render_FastAPI-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://nexus-api-1f8v.onrender.com/docs)
 
-> **Live App:** https://nexus-ai-sage-nu.vercel.app · **API Health:** https://nexus-api-1f8v.onrender.com/health *(hosted on Render Free tier — first request after inactivity may take ~30–50 s to cold-start)*
+> **Live App:** https://nexus-ai-sage-nu.vercel.app · **API Health:** https://nexus-api-1f8v.onrender.com/health *(Render Free tier + permanent Neon PostgreSQL `pgvector` + Groq `openai/gpt-oss-120b`; first request after inactivity may take ~30–50 s to cold-start)*
 
 NEXUS is a full-stack, owner-scoped document intelligence platform that answers questions strictly from uploaded PDFs, DOCX files, and operational runbooks using hybrid retrieval (pgvector + PostgreSQL full-text search fused with Reciprocal Rank Fusion). Every answer is verified against retrieved chunk IDs before display—rendering clickable inline `[S#]` citations and source previews when evidence is strong, or explicitly abstaining when it is not. It ships as an isolated, reproducible Docker Compose stack pairing a FastAPI + SQLAlchemy backend, local FastEmbed embeddings, a pluggable local/hosted LLM (`ollama` default, or `gemini` / `groq`), and a React 19 + TypeScript workspace.
 
@@ -20,21 +20,21 @@ NEXUS is a full-stack, owner-scoped document intelligence platform that answers 
 ### Fast Pre-Generation Abstention on Out-of-Scope Queries
 ![Amber abstention card triggered by pre-generation relevance gate with 0 ms generation](docs/demo/ask-abstention.png)
 
-## Production Verification (Live, 2026-12-26)
+## Production Verification (Live, 2026-12-27)
 
-End-to-end headless Playwright verification run against [`https://nexus-ai-sage-nu.vercel.app`](https://nexus-ai-sage-nu.vercel.app) → [`https://nexus-api-1f8v.onrender.com`](https://nexus-api-1f8v.onrender.com) (`LLM_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-120b`):
+End-to-end headless Playwright verification run against [`https://nexus-ai-sage-nu.vercel.app`](https://nexus-ai-sage-nu.vercel.app) → [`https://nexus-api-1f8v.onrender.com`](https://nexus-api-1f8v.onrender.com) (permanent Neon PostgreSQL `pgvector` `0.8.7`, `LLM_PROVIDER=groq`, `GROQ_MODEL=openai/gpt-oss-120b`):
 
 | Step | Result | Measured Output |
 | --- | --- | --- |
-| `GET /health` | PASS | `200 OK` in `504.5 ms` (`database: "ok"`, `BAAI/bge-small-en-v1.5`, `openai/gpt-oss-120b`) |
-| Create account & workspace load | PASS | `6,692.9 ms` (CORS verified) |
-| Upload `incident-response-runbook.txt` | PASS | `embedded 3/3` in `18,943.1 ms` |
-| Grounded Ask (`Sev1 incident`) | PASS | `abstained=False`, `citations=1`, total UI `6,049.6 ms` (server `retrieval_ms=3,661.96`, **Groq `generation_ms=687.14`**), clickable `S2` → `SourceDrawer` |
-| Out-of-scope Abstention (`2018 FIFA World Cup`) | PASS | `abstained=True`, `reason=low_relevance`, total UI `5,168.9 ms` (server `retrieval_ms=4,097.77`, **`generation_ms=0.0`** — skipped Groq) |
-| Delete document cleanup | PASS | `1,482.7 ms`, library empty |
+| `GET /health` | PASS | `200 OK` in `437.0 ms` (`database: "ok"`, `BAAI/bge-small-en-v1.5`, `openai/gpt-oss-120b`) |
+| Create account & workspace load | PASS | `8,439.0 ms` (verified row persisted in Neon `nexus-db`, CORS verified) |
+| Upload `incident-response-runbook.txt` | PASS | `embedded 3/3` in `20,346.5 ms` |
+| Grounded Ask (`Sev1 incident`) | PASS | `abstained=False`, `citations=1`, total UI `6,031.2 ms` (server `retrieval_ms=3,968.46`, **Groq `generation_ms=708.83`**), clickable `S2` → `SourceDrawer` |
+| Out-of-scope Abstention (`2018 FIFA World Cup`) | PASS | `abstained=True`, `reason=low_relevance`, total UI `5,120.1 ms` (server `retrieval_ms=4,144.61`, **`generation_ms=0.0`** — skipped Groq) |
+| Delete document cleanup | PASS | `1,497.9 ms`, library empty (`0` docs / `0` chunks remaining in Neon) |
 | Browser console / page errors | PASS | `0` console errors, `0` page errors |
 
-*Caveat: Single run on Render Free tier, where `retrieval_ms` includes CPU-based FastEmbed inference on the free instance; `generation_ms` reflects Groq API latency for `openai/gpt-oss-120b`.*
+*Caveat: Single run on Render Free tier + Neon Free PostgreSQL (`aws-us-west-2`), where `retrieval_ms` includes CPU-based FastEmbed inference on the free instance; `generation_ms` reflects Groq API latency for `openai/gpt-oss-120b`.*
 
 ## Try It Yourself
 
@@ -241,7 +241,7 @@ All numbers below were measured directly by running `uv run --offline python scr
 ```bash
 # Backend unit & API tests (pytest configured in pyproject.toml)
 uv run --offline pytest -q
-# Latest run: 66 passed, 3 skipped (3 Postgres-integration tests gated on POSTGRES_INTEGRATION_DATABASE_URL)
+# Latest run: 67 passed, 3 skipped (3 Postgres-integration tests gated on POSTGRES_INTEGRATION_DATABASE_URL)
 
 # Frontend type-check, build, and lint
 cd frontend
