@@ -68,10 +68,16 @@ def do_run_migrations(connection) -> None:
 
 
 async def run_async_migrations() -> None:
+    connect_args = (
+        {"timeout": 15, "command_timeout": 30}
+        if settings.database_url.startswith("postgresql+asyncpg://")
+        else {}
+    )
     connectable = async_engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:

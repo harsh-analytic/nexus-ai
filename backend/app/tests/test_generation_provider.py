@@ -131,3 +131,10 @@ def test_database_url_normalizes_managed_postgres_scheme():
         jwt_secret_key="test-secret",
     )
     assert cfg_neon.database_url == "postgresql+asyncpg://user:pass@ep-demo.us-west-2.aws.neon.tech/neondb?ssl=require"
+
+
+def test_database_engine_uses_neon_resilient_pooling():
+    from backend.app.db import database
+
+    assert database.engine.pool._pre_ping is True
+    assert database.engine.pool._recycle == 300
