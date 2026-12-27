@@ -126,3 +126,8 @@ def test_database_url_normalizes_managed_postgres_scheme():
         jwt_secret_key="test-secret",
     )
     assert cfg_short.database_url == "postgresql+asyncpg://user:pass@host:5432/nexus"
+    cfg_neon = Settings(
+        database_url="postgresql://user:pass@ep-demo.us-west-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
+        jwt_secret_key="test-secret",
+    )
+    assert cfg_neon.database_url == "postgresql+asyncpg://user:pass@ep-demo.us-west-2.aws.neon.tech/neondb?ssl=require"

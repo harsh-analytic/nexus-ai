@@ -1,27 +1,17 @@
-# Render Blueprint for NEXUS Backend API + Managed PostgreSQL (pgvector)
-# Deploy via Render Dashboard -> New -> Blueprint -> Connect harsh-analytic/nexus-ai
-
-databases:
-  - name: nexus-db
-    databaseName: nexus
-    user: nexus
-    postgresMajorVersion: "16"
-    plan: free
+# Render Blueprint for NEXUS Backend API
+# Database migrated to permanent free Neon PostgreSQL (pgvector enabled).
+# Existing Render DB nexus-db-1f8v is preserved until migration is verified.
 
 services:
   - type: web
     name: nexus-api
     runtime: docker
     dockerfilePath: ./Dockerfile
-    # Uses Render Free tier (512 MB RAM, sleeps on inactivity); upgrade to Starter
-    # (2 GB RAM) for always-on hosting and extra headroom under concurrent uploads.
     plan: free
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: nexus-db
-          property: connectionString
+        sync: false
       - key: DATABASE_ECHO
         value: "false"
       - key: JWT_SECRET_KEY

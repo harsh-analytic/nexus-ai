@@ -1,7 +1,32 @@
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _normalize_asyncpg_query(url: str) -> str:
+    parts = urlsplit(url)
+    cleaned: list[tuple[str, str]] = []
+    has_ssl = False
+    for key, val in parse_qsl(parts.query, keep_blank_values=True):
+        lk = key.lower()
+        if lk == "channel_binding":
+            continue
+        if lk == "sslmode":
+            if val.lower() in {"require", "verify-full", "verify-ca", "prefer"}:
+                cleaned.append(("ssl", "require"))
+                has_ssl = True
+            elif val.lower() == "disable":
+                cleaned.append(("ssl", "disable"))
+                has_ssl = True
+            continue
+        if lk == "ssl":
+            has_ssl = True
+        cleaned.append((key, val))
+    if not has_ssl and "neon.tech" in (parts.hostname or ""):
+        cleaned.append(("ssl", "require"))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(cleaned), parts.fragment))
 
 
 class Settings(BaseSettings):
@@ -49,12 +74,15 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def normalize_async_database_url(cls, value: str) -> str:
-        # Managed Postgres platforms (e.g. Render) inject postgres:// or postgresql://.
-        if value.startswith("postgres://"):
-            return "postgresql+asyncpg://" + value[len("postgres://") :]
-        if value.startswith("postgresql://"):
-            return "postgresql+asyncpg://" + value[len("postgresql://") :]
-        return value
+        url = value.strip()
+        # Managed Postgres platforms (Render/Neon) inject postgres:// or postgresql://.
+        if url.startswith("postgres://"):
+            url = "postgresql+asyncpg://" + url[len("postgres://") :]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+        if url.startswith("postgresql+asyncpg://"):
+            return _normalize_asyncpg_query(url)
+        return url
 
     @property
     def cors_origin_list(self) -> list[str]:
